@@ -1,0 +1,43 @@
+# Python environments and cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# IDE files
+.vscode/
+.idea/
+
+# MRI data and NumPy arrays
+*.nii
+*.nii.gz
+*.npy
+*.npz
+*.zip
+
+# Local dataset directories
+data/Data_as_np_array/
+data/PhantomOfBern/
+data/SwissFirst_GE-BE_HCs/
+data/SwissFirst_GE-BE_HCs_fsl_anat_processed/
+data/all_scans_fsl_processed/
+data/test_fsl_processed/
+data/Patients/
+
+# Model checkpoints
+*.pth
+*.pt
+*.ckpt
+
+# Generated outputs and TensorBoard runs
+outputs/
+runs/
+
+# Slurm and other logs
+*.out
+*.err
+*.log
+
+# Operating-system files
+.DS_Store
+Thumbs.db

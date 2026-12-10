@@ -40,7 +40,8 @@ class MRIdata_3d(Dataset):
 	def __getitem__(self,idx):
 		img_path_base = Path(self.img_dir)
 		fn  = str(self.img_labels.iloc[idx,0])
-		img_path_full = str(next(img_path_base.glob(f'*{fn}*.npy')))
+		#img_path_full = str(next(img_path_base.glob(f'*{fn}*.npy')))
+		img_path_full = str(next(img_path_base.glob(f'*{fn}'))) # tsv filenames already contain .npy -> filenames are name.npy instead of just name
 		site = self.img_labels.iloc[idx,1]
 
 		img_volume = np.load(img_path_full).astype(np.float32)
@@ -171,18 +172,174 @@ class OpenBHB_test_3d(MRIdata_3d):
 
 ### LDM training
 
-class OpenBHB_train_3d_src(MRIdata_3d):
+class OpenBHB_train_3d_src(MRIdata_3d): # was used for the test with some scans
 	def __init__(self):
-		image_dir = Path('F:/OpenBHB/train/train_192_64/')
-		annotation_file = pd.read_csv('F:/OpenBHB/train/train_labels/site_cl_source_~17.tsv',sep='\t')
+		image_dir = Path('data/Data_as_np_array/') # adjust paths
+		annotation_file = pd.read_csv('data/Data_as_np_array/example_2_patients_src.tsv',sep='\t')
 		super().__init__(image_dir, annotation_file)
 
-class OpenBHB_train_3d_tar(MRIdata_3d):
+class OpenBHB_train_3d_tar(MRIdata_3d): # was used for the test with some scans
 	def __init__(self):
-		image_dir = Path('F:/OpenBHB/train/train_192_64/')
-		annotation_file = pd.read_csv('F:/OpenBHB/train/train_labels/site_17.tsv',sep='\t')
+		image_dir = Path('data/Data_as_np_array/')
+		annotation_file = pd.read_csv('data/Data_as_np_array/example_2_patients_tar.tsv',sep='\t')
 		super().__init__(image_dir, annotation_file)
-  
+
+# create new 9 classes for the train, val, test data of the bern seqc and bern seqd and geneva data -> one of bern seqc and bern seqd and geneva is the source and the other is the target
+
+# Not fsl preprocessed:
+
+class Not_fsl_bern_seqc_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqC/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqC/train/be_seqc_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_bern_seqc_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqC/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqC/val/be_seqc_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_bern_seqc_test(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqC/test/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqC/test/be_seqc_test.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_bern_seqd_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqD/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqD/train/be_seqd_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_bern_seqd_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqD/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqD/val/be_seqd_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_bern_seqd_test(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqD/test/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Bern/SeqD/test/be_seqd_test.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_geneva_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Geneva/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Geneva/train/ge_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_geneva_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Geneva/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Geneva/val/ge_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Not_fsl_geneva_test(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Not_fsl_anat_processed/Geneva/test/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Not_fsl_anat_processed/Geneva/test/ge_test.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+# Fsl preprocessed: 
+
+class Fsl_bern_seqc_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqC/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqC/train/be_seqc_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_bern_seqc_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqC/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqC/val/be_seqc_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_bern_seqc_test(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqC/test/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqC/test/be_seqc_test.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_bern_seqd_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqD/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqD/train/be_seqd_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_bern_seqd_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqD/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqD/val/be_seqd_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_bern_seqd_test(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqD/test/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Bern/SeqD/test/be_seqd_test.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_geneva_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Geneva/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Geneva/train/ge_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_geneva_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Geneva/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Geneva/val/ge_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Fsl_geneva_test(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Fsl_anat_processed/Geneva/test/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Fsl_anat_processed/Geneva/test/ge_test.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+
+# Fsl processed Patients:
+
+class Patient_bern_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Patients/Bern/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Patients/Bern/train/Patients_Bern_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Patient_bern_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Patients/Bern/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Patients/Bern/val/Patients_Bern_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Patient_geneva_train(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Patients/Geneva/train/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Patients/Geneva/train/Patients_Geneva_train.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+class Patient_geneva_val(MRIdata_3d):
+	def __init__(self):
+			image_dir = Path('data/Data_as_np_array/Patients/Geneva/val/') # adjust paths
+			annotation_file = pd.read_csv('data/Data_as_np_array/Patients/Geneva/val/Patients_Geneva_val.tsv',sep='\t')
+			super().__init__(image_dir, annotation_file)
+
+# Test sets for trained model with patients, now tested on raw bern seqd and geneva MP2RAGE UNIT1
+
+class Patient_bern_seqd_test(MRIdata_3d):
+	def __init__(self):
+		image_dir = Path('data/Data_as_np_array/Patients/Bern/test/') # adjust paths
+		annotation_file = pd.read_csv('data/Data_as_np_array/Patients/Bern/test/Patients_Bern_test.tsv',sep='\t')
+		super().__init__(image_dir, annotation_file)
+
+class Patient_geneva_MP2RAGE_UNIT1_test(MRIdata_3d):
+	def __init__(self):
+		image_dir = Path('data/Data_as_np_array/Patients/Geneva/test/') # adjust paths
+		annotation_file = pd.read_csv('data/Data_as_np_array/Patients/Geneva/test/Patients_Geneva_test.tsv',sep='\t')
+		super().__init__(image_dir, annotation_file)
+
+
 class OpenBHB_val_3d_src(MRIdata_3d):
 	def __init__(self):
 		image_dir = Path('F:/OpenBHB/val/val_192_64/')

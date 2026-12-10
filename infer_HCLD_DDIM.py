@@ -49,9 +49,17 @@ from generative.losses import PatchAdversarialLoss, PerceptualLoss
 from generative.networks.nets import AutoencoderKL, DiffusionModelUNet, PatchDiscriminator
 from generative.networks.schedulers import DDPMScheduler, DDIMScheduler
 
-
+import argparse # add this, such that certain arguments cna be defined in the batch script
 
 def inference():
+	# add arguments which can be defined in the batch scripts
+	parser = argparse.ArgumentParser()
+
+	parser.add_argument("--diffusion_model_weights", type=str, required=True, choices=['Pretrained', 'Finetuned', 'Scratch'])
+	parser.add_argument("--output_dir", type=str, required=True, choices=['Pretrained', 'Finetuned', 'Scratch'])
+
+	args = parser.parse_args()
+
 	count = 0
 	with torch.no_grad():
 		for ((val_step, batch_src_val), batch_tar_val) in progress_bar: # source only
@@ -260,14 +268,16 @@ def inference():
 if __name__ == '__main__':
 	bs = 1
 	# source_dataset = MRI.OpenBHB_val_3d_src()
-	source_dataset = MRI.OpenBHB_train_3d_src()
+	# source_dataset = MRI.OpenBHB_train_3d_src() # used for the test run
 	# source_dataset = MRI.IXI_train_3d_src()
 	# source_dataset = MRI.IXI_val_3d_src()
+	source_dataset = MRI.Bern_geneva_test_src()
 
 	# target_dataset = MRI.OpenBHB_val_3d_tar()
-	target_dataset = MRI.OpenBHB_train_3d_tar()
+	# target_dataset = MRI.OpenBHB_train_3d_tar() # used for the test run
 	# target_dataset = MRI.IXI_train_3d_tar()
 	# target_dataset = MRI.IXI_val_3d_tar()
+	target_dataset = MRI.Bern_geneva_test_tar()
  
 
 	source_loader = DataLoader(source_dataset, batch_size=bs, shuffle=True, num_workers=3, persistent_workers=True,drop_last=False)
@@ -301,7 +311,23 @@ if __name__ == '__main__':
 
 	print(run_name)
 
-	save_dir = Path(f'sample_path/{now}_{run_name}')
+	#save_dir = Path(f'outputs/two_patients/{now}_{run_name}') # was used to test the inference script with a few scans
+
+	output_dir = args.output_dir
+	output_dir_root = Path('outputs/Bern_and_geneva')
+
+	if output_dir == "Pretrained":
+		save_dir = Path(f"{output_dir_root}/Pretrained/{now}_{run_name}")
+
+	elif output_dir == "Finetuned":
+		save_dir = Path(f"{output_dir_root}/Finetuned/{now}_{run_name}")
+		
+	elif output_dir == "Scratch":
+		save_dir = Path(f"{output_dir_root}/Scratch/{now}_{run_name}")
+	
+	else:
+		raise ValueError(f"Invalid selection of output directory!") 	
+	
 
 	resume = False
 	if resume:
@@ -334,17 +360,31 @@ if __name__ == '__main__':
 		
 
 	#### load pth
-	ae_pt = torch.load(Path('sample_path/auteoencoder.pth'))
+	ae_pt = torch.load(Path('pretrained_weights/pretrained_aekl.pth')) # this loads the pretrained weights of the autoencoder
 
-	LDM_pt = torch.load('sample_path/ldm_ckp.pth') 
+	diffusion_model_weights = args.diffusion_model_weights
 
-	brain_mask = torch.from_numpy(np.load('sample_path/mean_brain_mask.npy')).unsqueeze(0).float().to(device) 
+	if diffusion_model_weights == "Pretrained":
+		LDM_pt = torch.load('pretrained_weights/pretrained_cLDM.pth') # this loads the pretrained weights of the diffusion model 
+
+	elif diffusion_model_weights == "Finetuned":
+		LDM_pt = torch.load('finetuned_weights/pretrained_cLDM.pth') # this loads the finetuned weights of the diffusion model
+
+	elif diffusion_model_weights == "Scratch":
+		LDM_pt = torch.load('scratch_weights/pretrained_cLDM.pth') # this loads the from scratch trained weights of the diffusion model
+
+	else:
+		raise ValueError(f"Invalid selection of diffusion model weights!")
+
+	# this maks removes the artifacts in the background
+	# brain_mask = torch.from_numpy(np.load('sample_path/mean_brain_mask.npy')).unsqueeze(0).float().to(device) # for now just use ones as the brain mask since we don't have a mean_brain_mask.npy file
+	# see check data below for this
 
 	autoencoder = AutoencoderKL(
 		spatial_dims=3,
 		in_channels=1,
 		out_channels=1,
-		num_channels=(32, 64, 64),
+		num_channels=(32, 64, 128), # change (32, 64, 64) to (32, 64, 128), because we get this error: param with shape torch.Size([64, 128, 3, 3, 3])  from checkpoint
 		latent_channels=6,
 		num_res_blocks=2,
 		norm_num_groups=8,
@@ -353,8 +393,25 @@ if __name__ == '__main__':
 
 	)
 	autoencoder.to(device)
+
+	# adjust the names of the keys
+
+	ae_state_dict = ae_pt["model_state_dict"]
+
+	converted_ae_state_dict = {}
+
+	for key, value in ae_state_dict.items():
+		new_key = key 
+
+		new_key = new_key.replace(".attn.to_q.", ".to_q.")
+		new_key = new_key.replace(".attn.to_k.", ".to_k.")
+		new_key = new_key.replace(".attn.to_v.", ".to_v.")
+		new_key = new_key.replace(".attn.out_proj.", ".proj_attn.")
+		new_key = new_key.replace(".postconv.", ".conv.")
+
+		converted_ae_state_dict[new_key] = value
 	
-	autoencoder.load_state_dict(ae_pt['model_state_dict'])
+	autoencoder.load_state_dict(converted_ae_state_dict, strict=True)
 	print('AE weighted loaded!')
 
 
@@ -362,15 +419,31 @@ if __name__ == '__main__':
 		spatial_dims=3,
 		in_channels=12,
 		out_channels=6,
-		num_res_blocks=1,
-		num_channels=(32, 64, 64),
+		num_res_blocks=2, # change from 1 to 2
+		num_channels=(64, 128, 256), # change from (32, 64, 64) to (64, 128, 256)
 		attention_levels=(False, True, True),
-		num_head_channels=(0, 64, 64),
+		num_head_channels=(0, 128, 256), # change from (0, 64, 64) to (0, 128, 256)
 		use_flash_attention=True
 	)
 	unet.to(device)
+
+	# adjust the names of the keys
+
+	unet_state_dict = LDM_pt["unet_state_dict"]
+
+	converted_unet_state_dict = {}
+
+	for key, value in unet_state_dict.items():
+		new_key = key
+		new_key = new_key.replace(".attn.to_q.", ".to_q.")
+		new_key = new_key.replace(".attn.to_k.", ".to_k.")
+		new_key = new_key.replace(".attn.to_v.", ".to_v.")
+		new_key = new_key.replace(".attn.out_proj.", ".proj_attn.")
+		new_key = new_key.replace(".postconv.", ".conv.")
+
+		converted_unet_state_dict[new_key] = value
 	
-	unet.load_state_dict(LDM_pt['unet_state_dict'])
+	unet.load_state_dict(converted_unet_state_dict, strict=True)
 	print('LDM weighted loaded!')
 
 	autoencoder.eval()
@@ -378,6 +451,10 @@ if __name__ == '__main__':
 
 	# define scalar
 	check_data = first(source_loader)
+
+	# create mask which removes artifacts
+	brain_mask = torch.ones_like(check_data["image"]).to(device)
+
 	with torch.no_grad():
 		with autocast(enabled=True):
 			z_ = autoencoder.encode_stage_2_inputs(check_data["image"].to(device))

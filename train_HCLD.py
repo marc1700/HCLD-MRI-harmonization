@@ -65,6 +65,8 @@ else:
 from torch.utils.tensorboard import SummaryWriter
 # torch.set_float32_matmul_precision('medium')
 
+# add argparse so one can pass arguments
+import argparse
 
 def train():
 	print(f'Train on {len(train_loader_src.dataset)}, validate on {len(val_loader_src.dataset)}')
@@ -74,7 +76,7 @@ def train():
 		spatial_dims=3,
 		in_channels=1,
 		out_channels=1,
-		num_channels=(32, 64, 64),
+		num_channels=(32, 64, 128), # change (32, 64, 64) to (32, 64, 128)
 		latent_channels=6,
 		num_res_blocks=2,
 		norm_num_groups=8,
@@ -85,10 +87,28 @@ def train():
 	autoencoder.to(device)
 
 	# load autoencoder checkpoint
-	state_dict = Path('sample_path/autoencoder_ckp.pth')
+	state_dict = Path('pretrained_weights/pretrained_aekl.pth')
 	if not state_dict is None:
 		state_dict = torch.load(str(state_dict))
-		autoencoder.load_state_dict(state_dict['model_state_dict'])
+
+		# adjust the names of the keys
+
+		state_dict = state_dict['model_state_dict']
+		
+		converted_state_dict = {}
+
+		for key, value in state_dict.items():
+			new_key = key 
+			
+			new_key = new_key.replace(".attn.to_q.", ".to_q.")
+			new_key = new_key.replace(".attn.to_k.", ".to_k.")
+			new_key = new_key.replace(".attn.to_v.", ".to_v.")
+			new_key = new_key.replace(".attn.out_proj.", ".proj_attn.")
+			new_key = new_key.replace(".postconv.", ".conv.")
+			
+			converted_state_dict[new_key] = value
+
+		autoencoder.load_state_dict(converted_state_dict)
 		print('AE weighted loaded!')
 	autoencoder.eval()
 
@@ -97,10 +117,10 @@ def train():
 		spatial_dims=3,
 		in_channels=12,
 		out_channels=6,
-		num_res_blocks=1,
-		num_channels=(32, 64, 64),
+		num_res_blocks=2, # change from 1 to 2
+		num_channels=(64, 128, 256), # change from (32, 64, 64) to (64, 128, 256)
 		attention_levels=(False, True, True),
-		num_head_channels=(0, 64, 64),
+		num_head_channels=(0, 128, 256), # change from (0, 64, 64) to (0, 128, 256)
 		use_flash_attention=True
 	)
 	unet.to(device)
@@ -145,9 +165,9 @@ def train():
 
 
 	n_epochs = 80
-	val_interval = 5
-	accumulation_steps = 4 # effective batch size = batch size * accumulation_steps
-
+	val_interval = 5 # every 5 intervals, script switches to eval mode -> to detect overfitting
+	accumulation_steps = 1 # effective batch size = batch size * accumulation_steps
+	# set accumulation_steps = 1 instead of 4, because they set the gradients to zero at the beginning of every batch but only update them when: if (step+1) % accumulation_steps == 0:, which is every 4 steps for accumulation_steps = 4
 	scaler = GradScaler()
 	gs = epoch_start * (len(train_loader_src)//bs)
 
@@ -166,6 +186,7 @@ def train():
 
 	for epoch in range(epoch_start,(epoch_start+n_epochs)):
 		unet.train()
+		s_D.train() # set the disciminator to train mode at the start of every epoch
 		epoch_loss = 0
 		epoch_diff_loss = 0
 		epoch_content_loss = 0
@@ -524,10 +545,80 @@ if __name__ == "__main__":
 	# load dataloader
 	bs = 1
 
-	train_dataset_src = MRI.IXI_train_3d_src() # train source dataset
-	val_dataset_src = MRI.IXI_val_3d_src() # val source dataset
-	train_dataset_tar = MRI.IXI_train_3d_tar() # train target dataset
-	val_dataset_tar = MRI.IXI_val_3d_tar() # val target dataset
+	# train_dataset_src = MRI.IXI_train_3d_src() # train source dataset
+	# val_dataset_src = MRI.IXI_val_3d_src() # val source dataset
+	# train_dataset_tar = MRI.IXI_train_3d_tar() # train target dataset
+	# val_dataset_tar = MRI.IXI_val_3d_tar() # val target dataset
+
+	parser = argparse.ArgumentParser()
+
+	parser.add_argument("--train_and_val_src", type=str, required=True)
+	parser.add_argument("--train_and_val_tar", type=str, required=True)
+	parser.add_argument("--base_save_dir", type=str, required=True)
+	parser.add_argument("--run_name", type=str, required=True)
+
+	args = parser.parse_args()
+
+	train_and_val_src = args.train_and_val_src
+	train_and_val_tar = args.train_and_val_tar
+
+	if train_and_val_src == train_and_val_tar:
+		raise ValueError("Target and source are the same!")
+
+	if train_and_val_src == "be_seqc":
+		train_dataset_src = MRI.Not_fsl_bern_seqc_train() # train source dataset
+		val_dataset_src = MRI.Not_fsl_bern_seqc_val() # val source dataset
+	elif train_and_val_src == "be_seqd":
+		train_dataset_src = MRI.Not_fsl_bern_seqd_train() # train source dataset
+		val_dataset_src = MRI.Not_fsl_bern_seqd_val() # val source dataset
+	elif train_and_val_src == "ge":
+		train_dataset_src = MRI.Not_fsl_geneva_train() # train source dataset
+		val_dataset_src = MRI.Not_fsl_geneva_val() # val source dataset
+	elif train_and_val_src == "be_seqc_fsl":
+		train_dataset_src = MRI.Fsl_bern_seqc_train() # train source dataset
+		val_dataset_src = MRI.Fsl_bern_seqc_val() # val source dataset
+	elif train_and_val_src == "be_seqd_fsl":
+		train_dataset_src = MRI.Fsl_bern_seqd_train() # train source dataset
+		val_dataset_src = MRI.Fsl_bern_seqd_val() # val source dataset
+	elif train_and_val_src == "ge_fsl":
+		train_dataset_src = MRI.Fsl_geneva_train() # train source dataset
+		val_dataset_src = MRI.Fsl_geneva_val() # val source dataset
+	elif train_and_val_src == "patients_be":
+		train_dataset_src = MRI.Patient_bern_train() # train source dataset
+		val_dataset_src = MRI.Patient_bern_val() # val source dataset
+	elif train_and_val_src == "patients_ge":
+		train_dataset_src = MRI.Patient_geneva_train() # train source dataset
+		val_dataset_src = MRI.Patient_geneva_val() # val source dataset
+	else:
+		raise ValueError("Invalid input for train and val source!")
+
+	if train_and_val_tar == "be_seqc":
+		train_dataset_tar = MRI.Not_fsl_bern_seqc_train() # train target dataset
+		val_dataset_tar = MRI.Not_fsl_bern_seqc_val() # val target dataset
+	elif train_and_val_tar == "be_seqd":
+		train_dataset_tar = MRI.Not_fsl_bern_seqd_train() # train target dataset
+		val_dataset_tar = MRI.Not_fsl_bern_seqd_val() # val target dataset
+	elif train_and_val_tar == "ge":
+		train_dataset_tar = MRI.Not_fsl_geneva_train() # train target dataset
+		val_dataset_tar = MRI.Not_fsl_geneva_val() # val target dataset
+	elif train_and_val_tar == "be_seqc_fsl":
+		train_dataset_tar = MRI.Fsl_bern_seqc_train() # train target dataset
+		val_dataset_tar = MRI.Fsl_bern_seqc_val() # val target dataset
+	elif train_and_val_tar == "be_seqd_fsl":
+		train_dataset_tar = MRI.Fsl_bern_seqd_train() # train target dataset
+		val_dataset_tar = MRI.Fsl_bern_seqd_val() # val target dataset
+	elif train_and_val_tar == "ge_fsl":
+		train_dataset_tar = MRI.Fsl_geneva_train() # train target dataset
+		val_dataset_tar = MRI.Fsl_geneva_val() # val target dataset
+	elif train_and_val_tar == "patients_be":
+		train_dataset_tar = MRI.Patient_bern_train() # train source dataset
+		val_dataset_tar = MRI.Patient_bern_val() # val source dataset
+	elif train_and_val_tar == "patients_ge":
+		train_dataset_tar = MRI.Patient_geneva_train() # train source dataset
+		val_dataset_tar = MRI.Patient_geneva_val() # val source dataset
+	else:
+		raise ValueError("Invalid input for train and val target!")
+	
 
 	train_loader_src = DataLoader(train_dataset_src, batch_size=bs, shuffle=True, num_workers=3, persistent_workers=True,drop_last=True)
 	val_loader_src = DataLoader(val_dataset_src, batch_size=bs, shuffle=True, num_workers=3, persistent_workers=True,drop_last=True)
@@ -564,11 +655,19 @@ if __name__ == "__main__":
 	num_inference_rdp = 10
 	diff_loss_type = 'L2'
 	use_mask = False
- 
-	run_name = 'sample_run'
 
+	#run_name = 'sample_run'
+
+	# use argument to define the name of the run
+	run_name = args.run_name
 
 	print(f'{now}_{run_name}')
+
+	# add the base_save_dir
+
+	base_save_dir = (
+    	Path("/storage/homefs/mn20c068/insel/HCLD/outputs/train_HCLD") / args.base_save_dir
+	)
 
 	Resume = False
 	if Resume:
@@ -581,7 +680,8 @@ if __name__ == "__main__":
 	else:
 		epoch_start = 0
 		writer=SummaryWriter(f'runs/{now}_{run_name}')
-		save_dir = Path(f'log/aekl_train/{now}_{run_name}')
+		#save_dir = Path(f'/log/hcld_train/{now}_{run_name}') # change aekl_train to hcld_train
+		save_dir = base_save_dir / f"{now}_{run_name}" # adjust the folder where the .pth (weights) are saved
 
 
 	if not save_dir.exists():
@@ -592,12 +692,18 @@ if __name__ == "__main__":
 	# define model
 	device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 	print(f"Using {device}")
- 
-	if use_mask:
-		brain_mask = torch.from_numpy(np.load('sample_path/mean_brain_mask.npy')).unsqueeze(0).float().to(device)
-	else:
-		brain_mask = torch.ones_like(brain_mask).to(device)
 
+	# we cannot use this mask, since no mask was provided by the repo
+	#if use_mask:
+		#brain_mask = torch.from_numpy(np.load('sample_path/mean_brain_mask.npy')).unsqueeze(0).float().to(device)
+	#else:
+		#brain_mask = torch.ones_like(brain_mask).to(device)
+
+	# so just use this mask (removes artifacts)
+
+	check_data = first(train_loader_src)
+
+	brain_mask = torch.ones_like(check_data["image"]).to(device)
 
 	parameters = f"""AdaIN = {adain},
 	Style_loss = {S_loss_type},

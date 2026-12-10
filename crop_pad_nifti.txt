@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""
+Center-crop / zero-pad an MNI-registered T1 (e.g. 182x218x182 from fsl_anat)
+to the grid expected by HCLD, and save it as NIfTI.
+
+The affine is updated so the output stays aligned with MNI space
+(it overlays correctly on the input in FSLeyes).
+
+Usage:
+    python crop_pad_nifti.py input.nii.gz output.nii.gz
+    python crop_pad_nifti.py input.nii.gz output.nii.gz --shape 192 192 192
+    python crop_pad_nifti.py input.nii.gz output.nii.gz --normalize --npy
+"""
+import argparse
+import numpy as np
+import nibabel as nib
+
+
+def center_crop_pad(data, target_shape):
+    """Center-crop or zero-pad each axis to target_shape.
+
+    Returns the new array and, per axis, the index in the input that
+    becomes index 0 in the output (negative when padding).
+    """
+    out = np.zeros(target_shape, dtype=data.dtype)
+    src, dst, offset = [], [], []
+    for size, target in zip(data.shape, target_shape):
+        start = (size - target) // 2  # >0: crop, <0: pad
+        offset.append(start)
+        s0, d0 = max(start, 0), max(-start, 0)
+        n = min(size - s0, target - d0)
+        src.append(slice(s0, s0 + n))
+        dst.append(slice(d0, d0 + n))
+    out[tuple(dst)] = data[tuple(src)]
+    return out, np.array(offset, dtype=float)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("input", help="MNI-registered, skull-stripped T1 (.nii/.nii.gz)")
+    p.add_argument("output", help="output NIfTI (.nii/.nii.gz)")
+    p.add_argument("--shape", type=int, nargs=3, default=[192, 192, 64],
+                   help="target shape x y z (default: 192 192 64, as in HCLD)")
+    p.add_argument("--normalize", action="store_true",
+                   help="min-max scale intensities to [0, 1] (as in the paper)")
+    p.add_argument("--npy", action="store_true",
+                   help="also save a .npy next to the output, for the HCLD data loader")
+    args = p.parse_args()
+
+    img = nib.load(args.input)
+    if img.ndim != 3:
+        raise ValueError(f"Expected a 3D volume, got shape {img.shape}")
+    data = np.asarray(img.dataobj, dtype=np.float32)
+
+    out, offset = center_crop_pad(data, tuple(args.shape))
+
+    if args.normalize:
+        lo, hi = out.min(), out.max()
+        out = (out - lo) / (hi - lo) if hi > lo else np.zeros_like(out)
+
+    # Shift the origin so output voxel (0,0,0) maps to input voxel `offset`.
+    affine = img.affine.copy()
+    affine[:3, 3] = img.affine[:3, :3] @ offset + img.affine[:3, 3]
+
+    hdr = img.header.copy()
+    hdr.set_data_dtype(np.float32)
+    out_img = nib.Nifti1Image(out, affine, hdr)
+    out_img.set_qform(affine, code=int(img.header["qform_code"]) or 1)
+    out_img.set_sform(affine, code=int(img.header["sform_code"]) or 1)
+    nib.save(out_img, args.output)
+    print(f"{args.input}: {data.shape} -> {out.shape}  (input index of output origin: {offset.astype(int).tolist()})")
+
+    if args.npy:
+        npy_path = args.output.replace(".nii.gz", "").replace(".nii", "") + ".npy"
+        np.save(npy_path, out)  # (x, y, z); HCLD loader adds the channel dim
+        print(f"also saved {npy_path}")
+
+
+if __name__ == "__main__":
+    main()
