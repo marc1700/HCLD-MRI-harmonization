@@ -348,7 +348,5 @@ The following files are excluded from Git:
 This repository is based on the original HCLD implementation:
 
 - Original repository: https://github.com/MW1798/HCLD
-- Original authors: Wang et al.
-- Original paper: *Harmonization with flow-based causal latent diffusion*
 
 Please cite the original work when using this implementation.
